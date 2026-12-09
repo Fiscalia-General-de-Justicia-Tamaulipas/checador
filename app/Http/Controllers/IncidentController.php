@@ -14,6 +14,7 @@ use Inertia\Inertia;
 use App\Interfaces\EmployeeIncidentInterface;
 use App\ViewModels\EmployeeViewModel;
 use App\Helpers\IncidentsReport;
+use App\Helpers\ValidateAccessEmployee;
 use App\Services\{
     EmployeeService,
     IncidentService
@@ -50,17 +51,10 @@ class IncidentController extends Controller
         
         // * Validate GD access for level 2 users
         if ($AUTH_USER->level_id == 2) {
-            $allowedGdIds = [$AUTH_USER->general_direction_id];
-
-            // Special rules for specific General Directions
-            if ($AUTH_USER->general_direction_id == 16) {
-                $allowedGdIds = [16, 17, 18];
-            } elseif ($AUTH_USER->general_direction_id == 17) {
-                $allowedGdIds = [17, 18];
-            }
+            $allowedGdIds = ValidateAccessEmployee::getAllowedGeneralDirectionIds($AUTH_USER);
 
             // Validate that the requested GD is allowed
-            if (!in_array($generalDirecctionId, $allowedGdIds)) {
+            if (!in_array((int) $generalDirecctionId, $allowedGdIds, true)) {
                 $generalDirecctionId = $AUTH_USER->general_direction_id;
             }
         }
@@ -103,20 +97,10 @@ class IncidentController extends Controller
 
         // * Filter General Directions based on user level and special rules
         if ($AUTH_USER->level_id > 1) {
-            // Non-admin users: apply access control based on general_direction_id
-            $allowedGdIds = [$AUTH_USER->general_direction_id];
-
-            // Special rules for specific General Directions
-            if ($AUTH_USER->general_direction_id == 16) {
-                // GD 16: can see 16, 17, 18
-                $allowedGdIds = [16, 17, 18];
-            } elseif ($AUTH_USER->general_direction_id == 17) {
-                // GD 17: can see 17 and 18
-                $allowedGdIds = [17, 18];
-            }
+            $allowedGdIds = ValidateAccessEmployee::getAllowedGeneralDirectionIds($AUTH_USER);
 
             $generalDirections = array_filter($generalDirections, function($gd) use ($allowedGdIds) {
-                return in_array($gd['id'], $allowedGdIds);
+                return in_array((int) $gd['id'], $allowedGdIds, true);
             });
         }
 
@@ -446,6 +430,17 @@ class IncidentController extends Controller
 
         // * prepare the inputs
         $__generalDirection = $request->input('general_direction_id');
+        $AUTH_USER = Auth::user();
+        if (
+            $AUTH_USER->level_id > 1
+            && !in_array(
+                (int) $__generalDirection,
+                ValidateAccessEmployee::getAllowedGeneralDirectionIds($AUTH_USER),
+                true
+            )
+        ) {
+            abort(403);
+        }
         $__year = $request->input('year');
         $__period = $request->input('period');
         $__reportType = $request->input('report_type');
@@ -481,7 +476,7 @@ class IncidentController extends Controller
 
             $title = "Reporte de incidencias del " . $startDate->format('d M Y') . ' al ' . $endDate->format('d M Y');
         }
-        $employees = $this->getEmployeesWithIncidentsByDirection($__generalDirection, $startDate, $endDate, Auth::user()->general_direction_id);
+        $employees = $this->getEmployeesWithIncidentsByDirection($__generalDirection, $startDate, $endDate, $AUTH_USER->general_direction_id);
         $employees = array_map(fn($item) => (array) $item, $employees);
 
         // * get the incident of each employee for the report
@@ -708,7 +703,11 @@ class IncidentController extends Controller
         if ($generalDirectionId == 18) {
             // GD 18: Excluir empleados específicos, pero permitir EMPLOYEES_PROCESOS si es usuario de GD 17
             $incidentsQuery->whereHas("employee", function ($employee) use ($generalDirectionId, $userGeneralDirectionId, $employeesProcesos, $employeesVLCPC, $employeesVicefiscalia) {
-                if ($userGeneralDirectionId == 17) {
+                if (ValidateAccessEmployee::hasFullGeneralDirection18Access(Auth::user())) {
+                    $employee->where('status_id', 1)
+                        ->where('active', 1)
+                        ->where('general_direction_id', $generalDirectionId);
+                } elseif ($userGeneralDirectionId == 17) {
                     // Usuario de GD 17 viendo GD 18: mostrar solo EMPLOYEES_PROCESOS
                     $employee->where('status_id', 1)
                         ->where('active', 1)

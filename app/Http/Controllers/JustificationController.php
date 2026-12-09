@@ -22,6 +22,7 @@ use App\Models\{
     TypeJustify,
     Justify
 };
+use App\Helpers\ValidateAccessEmployee;
 
 class JustificationController extends Controller
 {
@@ -52,11 +53,12 @@ class JustificationController extends Controller
                     return $query->whereHas('employee', function($emp) use($__currentLevel, $__authUser) {
                         if ($__currentLevel >= 2)
                         {
-                            // GD 16 puede ver empleados de GD 16, 17 y 18
-                            if ($__authUser->general_direction_id == 16) {
+                            if ((int) $__authUser->general_direction_id === 16) {
                                 $emp->whereIn('general_direction_id', [16, 17, 18]);
+                            } elseif (ValidateAccessEmployee::hasFullGeneralDirection18Access($__authUser)) {
+                                $emp->whereIn('general_direction_id', [17, 18]);
                             } else {
-                                $emp->where('general_direction_id', $__authUser->general_direction_id );
+                                $emp->where('general_direction_id', $__authUser->general_direction_id);
                             }
                         }
                         if($__currentLevel >= 3)
