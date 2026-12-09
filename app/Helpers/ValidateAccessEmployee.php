@@ -7,6 +7,11 @@ use App\Models\User;
 
 class ValidateAccessEmployee
 {
+    private const FULL_GENERAL_DIRECTION_18_ACCESS_EMAILS = [
+        'marisela.santiago@fgjtam.gob.mx',
+        'litigacion@fgjtam.gob.mx',
+    ];
+
     // Empleados especiales para reglas de negocio
     private const EMPLOYEES_VLCPC = [
         //20902, // BRENDA LIZZETH SANCHEZ PICASSO
@@ -57,6 +62,17 @@ class ValidateAccessEmployee
         }
 
         return $allowedGdIds;
+    }
+
+    public static function hasFullGeneralDirection18Access(User $user): bool
+    {
+        return (int) $user->level_id === 2
+            && (int) $user->general_direction_id === 17
+            && in_array(
+                strtolower(trim((string) $user->email)),
+                self::FULL_GENERAL_DIRECTION_18_ACCESS_EMAILS,
+                true
+            );
     }
 
     private static function hasGeneralDirectionScopeAccess(User $user, Employee $employee): bool
@@ -142,9 +158,12 @@ class ValidateAccessEmployee
             }
         }
 
-        // Caso 2: Usuario de GD 17 (Procesos) puede ver empleados específicos de GD 18
+        // Caso 2: Usuarios de GD 17 pueden ver empleados específicos de GD 18
         if ($userGeneralDirectionId == 17) {
-            if (in_array($employeeNumber, self::EMPLOYEES_PROCESOS)) {
+            if (
+                self::hasFullGeneralDirection18Access($user)
+                || in_array($employeeNumber, self::EMPLOYEES_PROCESOS, true)
+            ) {
                 return true;
             }
         }

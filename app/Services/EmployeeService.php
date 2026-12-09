@@ -14,6 +14,7 @@ use App\Models\{
     WorkingDays
 };
 use App\ViewModels\EmployeeViewModel;
+use App\Helpers\ValidateAccessEmployee;
 
 class EmployeeService
 {
@@ -144,8 +145,10 @@ class EmployeeService
 
                     // Aplicar reglas especiales según la GD seleccionada en filtros
                     if ($generalDirectionId == 18) {
-                        $query->where('general_direction_id', 18)
-                            ->whereNotIn('employee_number', array_merge($employeesVLCPC, $employeesVicefiscalia, $employeesProcesos));
+                        $query->where('general_direction_id', 18);
+                        if (!ValidateAccessEmployee::hasFullGeneralDirection18Access($__authUser)) {
+                            $query->whereNotIn('employee_number', array_merge($employeesVLCPC, $employeesVicefiscalia, $employeesProcesos));
+                        }
                     } elseif ($generalDirectionId == 16) {
                         $query->where(function ($q) use ($employeesVLCPC, $employeesVicefiscalia) {
                             $q->whereIn('general_direction_id', [16, 17, 18])
@@ -263,11 +266,15 @@ class EmployeeService
                         ->orWhereIn('employee_number', $allSpecialEmployees);
                 });
             } elseif ($userGeneralDirectionId == 17) {
-                // Usuario de GD 17: Ver empleados de GD 17 + TODOS los empleados especiales
-                $query->where(function ($q) use ($userGeneralDirectionId, $allSpecialEmployees) {
-                    $q->where('general_direction_id', $userGeneralDirectionId)
-                        ->orWhereIn('employee_number', $allSpecialEmployees);
-                });
+                if (ValidateAccessEmployee::hasFullGeneralDirection18Access($__authUser)) {
+                    $query->whereIn('general_direction_id', [17, 18]);
+                } else {
+                    // Usuario de GD 17: Ver empleados de GD 17 + TODOS los empleados especiales
+                    $query->where(function ($q) use ($userGeneralDirectionId, $allSpecialEmployees) {
+                        $q->where('general_direction_id', $userGeneralDirectionId)
+                            ->orWhereIn('employee_number', $allSpecialEmployees);
+                    });
+                }
             } elseif ($userGeneralDirectionId == 18) {
                 // Usuario de GD 18: Ver empleados de GD 18 EXCLUYENDO los especiales
                 $query->where('general_direction_id', $userGeneralDirectionId)
